@@ -1,0 +1,22 @@
+services:
+  infocentral:
+    build: .
+    container_name: infocentral
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/London
+      - CUSTOM_RES=1280x720
+      # Optional: Set password for HTTP Basic authentication
+      # - PASSWORD=changeme
+      # Optional: Set custom username (default: abc)
+      # - CUSTOM_USER=infocentral
+    volumes:
+      - ./config:/config
+      - ./data:/data
+    ports:
+      - "3000:3000"  # HTTP
+      - "3001:3001"  # HTTPS
+    # Required for browser rendering in KasmVNC
+    shm_size: "1gb"
+    restart: unless-stopped
