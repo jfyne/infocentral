@@ -1,33 +1,46 @@
 # InfoCentral Docker Container
 
-Run InfoCentral 7.0.2, a legacy 1996 Windows personal information manager (PIM), in a browser-accessible Linux desktop using Docker and WINE.
+Run InfoCentral 7.0.2, a legacy 1996 Windows personal information manager (PIM), in a browser-accessible environment using Docker and WINE.
+
+## Two Deployment Options
+
+### Option 1: Lightweight noVNC (Recommended)
+
+A smaller (~3.6GB) image using noVNC for browser access. InfoCentral launches automatically.
+
+```bash
+docker-compose -f docker-compose.novnc.yml build
+docker-compose -f docker-compose.novnc.yml up -d
+```
+
+Access at: **http://localhost:6080/vnc.html**
+
+### Option 2: Full Desktop (Original)
+
+A larger (~7GB) image with a full XFCE desktop environment using LinuxServer Webtop.
+
+```bash
+docker-compose build
+docker-compose up -d
+```
+
+Access at: **http://localhost:3000** or **https://localhost:3001**
 
 ## Prerequisites
 
 - Docker
 - Docker Compose
 
-## Quick Start
-
-1. Build the container:
-   ```bash
-   docker-compose build
-   ```
-
-2. Start the container:
-   ```bash
-   docker-compose up -d
-   ```
-
-3. Access the desktop in your browser:
-   - HTTP: http://localhost:3000
-   - HTTPS: https://localhost:3001
-
-4. Double-click the **InfoCentral** icon on the desktop to launch the application.
-
 ## Configuration
 
-### Environment Variables
+### noVNC Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DISPLAY_WIDTH` | 1024 | Display width in pixels |
+| `DISPLAY_HEIGHT` | 768 | Display height in pixels |
+
+### Webtop Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -39,17 +52,18 @@ Run InfoCentral 7.0.2, a legacy 1996 Windows personal information manager (PIM),
 
 ### Ports
 
-| Port | Protocol | Description |
-|------|----------|-------------|
-| 3000 | HTTP | Unencrypted web access |
-| 3001 | HTTPS | Encrypted web access (self-signed certificate) |
+| Port | Option | Description |
+|------|--------|-------------|
+| 6080 | noVNC | Browser access via noVNC HTML5 client |
+| 3000 | Webtop | HTTP web access |
+| 3001 | Webtop | HTTPS web access (self-signed certificate) |
 
 ### Volumes
 
 | Path | Description |
 |------|-------------|
-| `./config:/config` | Persistent storage for desktop settings and WINE prefix |
 | `./data:/data` | User data directory for your iBases and Import/Export files |
+| `./config:/config` | (Webtop only) Desktop settings and WINE prefix |
 
 ## Using iBases
 
@@ -95,9 +109,9 @@ All your InfoCentral data is stored in the `./data/` directory on your host mach
 
 ```
 ./data/
-  |-- MyPersonal/      # Your custom iBases
-  |-- Work/            # Another custom iBase
-  ...
+  |-- iBases/       # Your custom iBases
+  |-- Import/       # Files to import
+  |-- Export/       # Exported files
 ```
 
 To backup your data, simply copy the entire `./data/` directory. Built-in templates are stored in the container image and don't need to be backed up.
@@ -105,36 +119,37 @@ To backup your data, simply copy the entire `./data/` directory. Built-in templa
 ## Stopping the Container
 
 ```bash
+# noVNC
+docker-compose -f docker-compose.novnc.yml down
+
+# Webtop
 docker-compose down
 ```
 
-## Troubleshooting
-
-### WINE Issues
-
-If InfoCentral fails to start:
-
-1. Open a terminal in the desktop environment
-2. Run manually to see errors:
-   ```bash
-   WINEARCH=win32 WINEPREFIX=/opt/wine-prefix wine C:\\WPIC\\WPIC.EXE
-   ```
-
-### File Dialogs
-
-The file dialogs work correctly with the patched WPIC.EXE. Navigate using `C:\WPIC\` paths for application files and `C:\WPIC\Data\` for your user data.
-
-### Font Issues
-
-The custom InfoCentral font (`WPICFONT.FON`) is automatically installed to the WINE fonts directory on first run.
-
 ## Architecture
+
+### noVNC Option
+
+```
+Browser (localhost:6080/vnc.html)
+    |
+    v
+[Docker Container - ~3.6GB]
+    |-- Supervisor (process manager)
+    |     |-- Xvfb (virtual X server)
+    |     |-- x11vnc (VNC server)
+    |     |-- noVNC + websockify (HTML5 client)
+    |     |-- WINE + InfoCentral 7.0.2
+    |-- /data volume (user iBases)
+```
+
+### Webtop Option
 
 ```
 Browser (localhost:3000/3001)
     |
     v
-[Docker Container]
+[Docker Container - ~7GB]
     |-- KasmVNC (browser rendering)
     |-- XFCE Desktop Environment
     |-- WINE (Windows emulation)
@@ -142,6 +157,28 @@ Browser (localhost:3000/3001)
     |-- /config volume (desktop settings, WINE prefix)
     |-- /data volume (iBases, Import/Export) -> C:\WPIC\Data
 ```
+
+## Troubleshooting
+
+### WINE Issues
+
+If InfoCentral fails to start, check the container logs:
+
+```bash
+# noVNC
+docker logs infocentral
+
+# Check specific log
+docker exec infocentral cat /var/log/supervisor/infocentral.err
+```
+
+### File Dialogs
+
+The file dialogs work correctly with the patched WPIC.EXE. Navigate using `C:\WPIC\` paths for application files and `C:\WPIC\Data\` for your user data.
+
+### Font Issues
+
+The custom InfoCentral font (`WPICFONT.FON`) is automatically installed to the WINE fonts directory during the build.
 
 ## About InfoCentral
 
@@ -157,4 +194,5 @@ Key features:
 ## Credits
 
 - InfoCentral source and compatibility fix: https://macros.koenecke.us/InfoCentral/
-- Base container: [LinuxServer Webtop](https://docs.linuxserver.io/images/docker-webtop/)
+- noVNC: https://novnc.com/
+- Full desktop container: [LinuxServer Webtop](https://docs.linuxserver.io/images/docker-webtop/)

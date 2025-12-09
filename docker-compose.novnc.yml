@@ -1,0 +1,17 @@
+services:
+  infocentral:
+    build:
+      context: .
+      dockerfile: Dockerfile.novnc
+    container_name: infocentral
+    environment:
+      - DISPLAY_WIDTH=1024
+      - DISPLAY_HEIGHT=768
+      # VNC_PORT and NOVNC_PORT can be customized if needed
+      # - VNC_PORT=5900
+      # - NOVNC_PORT=6080
+    volumes:
+      - ./data:/opt/wine-prefix/drive_c/data
+    ports:
+      - "6080:6080"  # noVNC browser access
+    restart: unless-stopped
