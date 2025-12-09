@@ -1,51 +1,85 @@
 # InfoCentral 7.0.2 Docker Container
-# Runs legacy 1996 Windows PIM in browser-accessible Linux desktop via WINE
+# Runs legacy 1996 Windows PIM in browser via noVNC + WINE (~3.6GB)
 #
-# Access via: http://localhost:3000 or https://localhost:3001
+# Access via: http://localhost:6080/vnc.html
 
-FROM linuxserver/webtop:ubuntu-xfce
+FROM debian:bookworm-slim
+
+# Build arguments
+ARG WINE_BRANCH=stable
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Environment variables
+ENV DISPLAY=:1 \
+    DISPLAY_WIDTH=1024 \
+    DISPLAY_HEIGHT=768 \
+    VNC_PORT=5900 \
+    NOVNC_PORT=6080 \
+    WINEPREFIX=/opt/wine-prefix \
+    WINEARCH=win32 \
+    WINEDEBUG=-all
+
+# ============================================
+# System Dependencies
+# ============================================
+
+# Enable 32-bit architecture and install core packages
+RUN dpkg --add-architecture i386 && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        # X11 virtual display
+        xvfb \
+        # VNC server
+        x11vnc \
+        # Window manager (lightweight)
+        openbox \
+        # noVNC and websockify
+        novnc \
+        websockify \
+        # Process manager
+        supervisor \
+        # Utilities
+        wget \
+        ca-certificates \
+        gnupg2 \
+        unzip \
+        cabextract \
+        # Font support
+        xfonts-base \
+        fonts-dejavu \
+    && rm -rf /var/lib/apt/lists/*
 
 # ============================================
 # WINE Installation
 # ============================================
 
-# Enable 32-bit architecture (required for legacy Windows apps)
-RUN dpkg --add-architecture i386
-
-# Install prerequisites, winetricks, and cabextract (needed for font installation)
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        wget \
-        software-properties-common \
-        gnupg2 \
-        unzip \
-        cabextract \
-        winetricks \
-    && rm -rf /var/lib/apt/lists/*
-
 # Add WineHQ repository and install stable Wine
 RUN mkdir -pm755 /etc/apt/keyrings && \
     wget -O /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key && \
-    . /etc/os-release && \
-    wget -NP /etc/apt/sources.list.d/ "https://dl.winehq.org/wine-builds/ubuntu/dists/${VERSION_CODENAME}/winehq-${VERSION_CODENAME}.sources" && \
+    echo "deb [signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/debian/ bookworm main" > /etc/apt/sources.list.d/winehq.list && \
     apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --install-recommends winehq-stable && \
+    apt-get install -y --install-recommends winehq-${WINE_BRANCH} && \
     rm -rf /var/lib/apt/lists/*
+
+# Install winetricks for configuration
+RUN wget -O /usr/local/bin/winetricks https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks && \
+    chmod +x /usr/local/bin/winetricks
 
 # ============================================
 # WINE Prefix Setup (at build time)
 # ============================================
 
-# Create a pre-configured WINE prefix with fonts
-# Configure for Windows 95 compatibility (InfoCentral is from 1996)
-RUN mkdir -p /opt/wine-prefix && \
-    WINEARCH=win32 WINEPREFIX=/opt/wine-prefix wineboot --init && \
+# Create pre-configured WINE prefix with Windows 95 compatibility
+RUN mkdir -p ${WINEPREFIX} && \
+    # Initialize WINE prefix
+    wineboot --init && \
     wineserver --wait && \
-    WINEPREFIX=/opt/wine-prefix winetricks -q win95 && \
+    # Set Windows version to Windows 95 (InfoCentral is from 1996)
+    winetricks -q win95 && \
     wineserver --wait && \
-    WINEPREFIX=/opt/wine-prefix winetricks -q corefonts && \
-    wineserver --wait && \
-    mkdir -p /opt/wine-prefix/drive_c/users/abc/Desktop
+    # Install core fonts
+    winetricks -q corefonts && \
+    wineserver --wait
 
 # ============================================
 # InfoCentral Installation (on WINE C: drive)
@@ -55,23 +89,21 @@ RUN mkdir -p /opt/wine-prefix && \
 COPY SetupIC.zip /tmp/
 COPY WPIC_fixed.zip /tmp/
 
-# Install InfoCentral to C:\WPIC (standard Windows location)
-# This avoids file dialog issues with Z: drive (Linux root)
-RUN mkdir -p /opt/wine-prefix/drive_c/WPIC/Local /opt/wine-prefix/drive_c/WPIC/Import && \
-    unzip /tmp/SetupIC.zip -d /opt/wine-prefix/drive_c/WPIC && \
+# Install InfoCentral to C:\WPIC
+RUN mkdir -p ${WINEPREFIX}/drive_c/WPIC/Local ${WINEPREFIX}/drive_c/WPIC/Import && \
+    unzip /tmp/SetupIC.zip -d ${WINEPREFIX}/drive_c/WPIC && \
     unzip /tmp/WPIC_fixed.zip -d /tmp/ && \
-    mv /opt/wine-prefix/drive_c/WPIC/WPIC.EXE /opt/wine-prefix/drive_c/WPIC/WPIC_original.EXE && \
-    mv /tmp/WPIC_fixed.EXE /opt/wine-prefix/drive_c/WPIC/WPIC.EXE && \
+    mv ${WINEPREFIX}/drive_c/WPIC/WPIC.EXE ${WINEPREFIX}/drive_c/WPIC/WPIC_original.EXE && \
+    mv /tmp/WPIC_fixed.EXE ${WINEPREFIX}/drive_c/WPIC/WPIC.EXE && \
     rm /tmp/*.zip
 
 # Copy custom font to Windows fonts directory
-RUN cp /opt/wine-prefix/drive_c/WPIC/WPICFONT.FON /opt/wine-prefix/drive_c/windows/Fonts/
+RUN cp ${WINEPREFIX}/drive_c/WPIC/WPICFONT.FON ${WINEPREFIX}/drive_c/windows/Fonts/
 
-# Use the original 1996 menu file (the 2002 koenecke version has Import/Export
-# removed from certain menu views which breaks OMG import functionality)
-RUN cp /opt/wine-prefix/drive_c/WPIC/wpicmenu.old /opt/wine-prefix/drive_c/WPIC/wpicmenu.mnw
+# Use the original 1996 menu file (has Import/Export functionality)
+RUN cp ${WINEPREFIX}/drive_c/WPIC/wpicmenu.old ${WINEPREFIX}/drive_c/WPIC/wpicmenu.mnw
 
-# Create WPIC.INI configuration file with C: drive paths
+# Create WPIC.INI configuration file
 RUN printf '[Licensee]\n\
 User Name=\n\
 Organization=\n\
@@ -83,58 +115,36 @@ NewBase=C:\\WPIC\\STANDARD.ZIB\n\
 [Preferences]\n\
 LocalAreaCode=000\n\
 LocalCountryCode=1\n\
-SystemMenu=C:\\WPIC\\wpicmenu.mnw\n' > /opt/wine-prefix/drive_c/WPIC/WPIC.INI
-
-# Set permissions - make writable for abc user
-RUN chmod -R 777 /opt/wine-prefix
+SystemMenu=C:\\WPIC\\wpicmenu.mnw\n' > ${WINEPREFIX}/drive_c/WPIC/WPIC.INI
 
 # ============================================
-# Initialization Script
+# noVNC and Supervisor Configuration
 # ============================================
 
-# Copy initialization script (copies WINE prefix on first run)
-COPY scripts/init-wine.sh /etc/cont-init.d/99-init-wine
+# Create directories
+RUN mkdir -p /app /var/log/supervisor
 
-# ============================================
-# Desktop Integration
-# ============================================
+# Copy configuration files
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY scripts/entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 
-# Create launcher script that fixes WINE prefix ownership before running
-# This handles the case where abc user UID is set dynamically by LinuxServer
-RUN printf '#!/bin/bash\n\
-# Fix ownership if needed (first run after container start)\n\
-if [ ! -O /opt/wine-prefix ]; then\n\
-    sudo chown -R $(id -u):$(id -g) /opt/wine-prefix 2>/dev/null || true\n\
-fi\n\
-cd /opt/wine-prefix/drive_c/WPIC\n\
-WINEARCH=win32 WINEPREFIX=/opt/wine-prefix wine C:\\\\WPIC\\\\WPIC.EXE\n' > /opt/wine-prefix/drive_c/WPIC/launch.sh && \
-    chmod +x /opt/wine-prefix/drive_c/WPIC/launch.sh
-
-# Create desktop shortcut for InfoCentral
-# Note: /defaults is copied to /config on first run in LinuxServer containers
-RUN mkdir -p /defaults/Desktop && \
-    printf '[Desktop Entry]\n\
-Type=Application\n\
-Name=InfoCentral\n\
-Comment=Personal Information Manager (1996)\n\
-Exec=/opt/wine-prefix/drive_c/WPIC/launch.sh\n\
-Path=/opt/wine-prefix/drive_c/WPIC\n\
-Icon=wine\n\
-Terminal=false\n\
-Categories=Office;\n\
-StartupNotify=true\n' > /defaults/Desktop/InfoCentral.desktop && \
-    chmod +x /defaults/Desktop/InfoCentral.desktop
+# Create symlink for noVNC index
+RUN ln -sf /usr/share/novnc/vnc_lite.html /usr/share/novnc/index.html
 
 # ============================================
 # Container Configuration
 # ============================================
 
-# Expose Webtop ports (HTTP and HTTPS)
-EXPOSE 3000 3001
+# Expose noVNC port
+EXPOSE 6080
 
-# Persistent storage for user data and WINE prefix
-VOLUME /config
+# User data volume - mounted directly to C:\data in WINE
+# Mount point: /opt/wine-prefix/drive_c/data
 
-# User data volume - iBases, Import/Export directories
-# This provides a user-friendly location for all InfoCentral user data
-VOLUME /data
+# Working directory
+WORKDIR /app
+
+# Start supervisor (manages Xvfb, x11vnc, noVNC, and WINE)
+ENTRYPOINT ["/app/entrypoint.sh"]
+CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

@@ -2,3 +2,8 @@ config
 .claude
 *.omg
 *.ica
+
+# User data (iBases)
+data/iBases/
+data/Import/
+data/Export/
