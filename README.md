@@ -2,29 +2,21 @@
 
 Run InfoCentral 7.0.2, a legacy 1996 Windows personal information manager (PIM), in a browser-accessible environment using Docker and WINE.
 
-## Two Deployment Options
+## Quick Start
 
-### Option 1: Lightweight noVNC (Recommended)
+1. Build the container:
+   ```bash
+   docker-compose build
+   ```
 
-A smaller (~3.6GB) image using noVNC for browser access. InfoCentral launches automatically.
+2. Start the container:
+   ```bash
+   docker-compose up -d
+   ```
 
-```bash
-docker-compose -f docker-compose.novnc.yml build
-docker-compose -f docker-compose.novnc.yml up -d
-```
+3. Access InfoCentral in your browser at: **http://localhost:6080/vnc.html**
 
-Access at: **http://localhost:6080/vnc.html**
-
-### Option 2: Full Desktop (Original)
-
-A larger (~7GB) image with a full XFCE desktop environment using LinuxServer Webtop.
-
-```bash
-docker-compose build
-docker-compose up -d
-```
-
-Access at: **http://localhost:3000** or **https://localhost:3001**
+InfoCentral launches automatically.
 
 ## Prerequisites
 
@@ -33,37 +25,18 @@ Access at: **http://localhost:3000** or **https://localhost:3001**
 
 ## Configuration
 
-### noVNC Environment Variables
+### Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DISPLAY_WIDTH` | 1024 | Display width in pixels |
 | `DISPLAY_HEIGHT` | 768 | Display height in pixels |
 
-### Webtop Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PUID` | 1000 | User ID for file permissions |
-| `PGID` | 1000 | Group ID for file permissions |
-| `TZ` | Europe/London | Timezone |
-| `PASSWORD` | (none) | HTTP Basic authentication password |
-| `CUSTOM_USER` | abc | HTTP Basic authentication username |
-
-### Ports
-
-| Port | Option | Description |
-|------|--------|-------------|
-| 6080 | noVNC | Browser access via noVNC HTML5 client |
-| 3000 | Webtop | HTTP web access |
-| 3001 | Webtop | HTTPS web access (self-signed certificate) |
-
 ### Volumes
 
-| Path | Description |
-|------|-------------|
-| `./data:/data` | User data directory for your iBases and Import/Export files |
-| `./config:/config` | (Webtop only) Desktop settings and WINE prefix |
+| Host Path | Container Path | Description |
+|-----------|----------------|-------------|
+| `./data` | `C:\data` | User data directory for iBases and Import/Export files |
 
 ## Using iBases
 
@@ -73,34 +46,30 @@ InfoCentral stores databases as "iBases" (a collection of `.ic*` files).
 
 1. In InfoCentral, go to **File > New iBase**
 2. Choose a template (e.g., STANDARD, BUSINESS, CONTACT, DAYPLANR, TRAVEL)
-3. Save to `C:\WPIC\Data\` so it persists in your `./data/` volume
+3. Save to `C:\data\iBases\` so it persists in your `./data/` volume
 
 ### Opening an Existing iBase
 
 1. In InfoCentral, go to **File > Open iBase**
-2. Navigate to `C:\WPIC\Data\` for your saved iBases
+2. Navigate to `C:\data\iBases\`
 3. Select the `.ica` file for the iBase you want to open
 
 ### Importing OMG Export Files
 
-InfoCentral export files (`.omg`) can be imported easily:
+InfoCentral export files (`.omg`) can be imported:
 
 1. Copy your `.omg` file to the `./data/Import/` directory on your host machine
 
 2. In InfoCentral, go to **File > Import > Import objects exported from another iBase**
 
-3. When the file dialog appears, type the path directly in the filename field:
-   ```
-   C:\WPIC\Data\Import\yourfile.omg
-   ```
-   (The file dialog may crash when browsing, but typing the path directly works)
+3. Navigate to `C:\data\Import\` and select your file
 
 ### Exporting Data
 
 To export data from InfoCentral:
 
 1. In InfoCentral, go to **File > Export**
-2. Save the export to `C:\WPIC\Data\Export\`
+2. Save the export to `C:\data\Export\`
 3. The exported `.omg` file will be available in `./data/Export/` on your host
 
 ### Backing Up Your Data
@@ -109,26 +78,20 @@ All your InfoCentral data is stored in the `./data/` directory on your host mach
 
 ```
 ./data/
-  |-- iBases/       # Your custom iBases
+  |-- iBases/       # Your iBase databases
   |-- Import/       # Files to import
   |-- Export/       # Exported files
 ```
 
-To backup your data, simply copy the entire `./data/` directory. Built-in templates are stored in the container image and don't need to be backed up.
+To backup your data, simply copy the entire `./data/` directory.
 
 ## Stopping the Container
 
 ```bash
-# noVNC
-docker-compose -f docker-compose.novnc.yml down
-
-# Webtop
 docker-compose down
 ```
 
 ## Architecture
-
-### noVNC Option
 
 ```
 Browser (localhost:6080/vnc.html)
@@ -140,22 +103,7 @@ Browser (localhost:6080/vnc.html)
     |     |-- x11vnc (VNC server)
     |     |-- noVNC + websockify (HTML5 client)
     |     |-- WINE + InfoCentral 7.0.2
-    |-- /data volume (user iBases)
-```
-
-### Webtop Option
-
-```
-Browser (localhost:3000/3001)
-    |
-    v
-[Docker Container - ~7GB]
-    |-- KasmVNC (browser rendering)
-    |-- XFCE Desktop Environment
-    |-- WINE (Windows emulation)
-    |-- InfoCentral 7.0.2
-    |-- /config volume (desktop settings, WINE prefix)
-    |-- /data volume (iBases, Import/Export) -> C:\WPIC\Data
+    |-- ./data volume -> C:\data
 ```
 
 ## Troubleshooting
@@ -165,16 +113,11 @@ Browser (localhost:3000/3001)
 If InfoCentral fails to start, check the container logs:
 
 ```bash
-# noVNC
 docker logs infocentral
 
 # Check specific log
 docker exec infocentral cat /var/log/supervisor/infocentral.err
 ```
-
-### File Dialogs
-
-The file dialogs work correctly with the patched WPIC.EXE. Navigate using `C:\WPIC\` paths for application files and `C:\WPIC\Data\` for your user data.
 
 ### Font Issues
 
@@ -195,4 +138,3 @@ Key features:
 
 - InfoCentral source and compatibility fix: https://macros.koenecke.us/InfoCentral/
 - noVNC: https://novnc.com/
-- Full desktop container: [LinuxServer Webtop](https://docs.linuxserver.io/images/docker-webtop/)
