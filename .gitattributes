@@ -1,0 +1,16 @@
+# Ensure consistent line endings across platforms
+* text=auto
+
+# Shell scripts must use LF (Unix) line endings
+*.sh text eol=lf
+scripts/* text eol=lf
+
+# Docker files should use LF
+Dockerfile text eol=lf
+docker-compose*.yml text eol=lf
+docker-compose*.yaml text eol=lf
+docker/*.conf text eol=lf
+
+# Keep Windows batch files with CRLF if any exist
+*.bat text eol=crlf
+*.cmd text eol=crlf
